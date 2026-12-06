@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Practice Player</title>
+<style>
+  :root {
+    --bg: #151c2e;
+    --panel: #1c2540;
+    --line: #2c3a5e;
+    --text: #e8edf7;
+    --muted: #9aa7c4;
+    --accent: #00d8f8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-size: 15px;
+  }
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  button, select {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer;
+  }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #play { background: var(--accent); color: #04121a; border-color: var(--accent); font-weight: 700; min-width: 84px; }
+  #play:disabled { opacity: .45; cursor: default; }
+  label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  #tracks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  #status { color: var(--muted); padding: 6px 12px; min-height: 30px; }
+  #status.err { color: #ff8a8a; }
+  #wrap { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 40px; position: relative; }
+  .at-cursor-bar { background: rgba(0, 216, 248, .18); }
+  .at-selection div { background: rgba(0, 216, 248, .12); }
+  .at-cursor-beat { background: var(--accent); width: 3px; }
+  .at-highlight * { fill: var(--accent); stroke: var(--accent); }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <button id="play" disabled>Play</button>
+  <label>Speed
+    <select id="speed">
+      <option value="0.5">50%</option>
+      <option value="0.6">60%</option>
+      <option value="0.7">70%</option>
+      <option value="0.8">80%</option>
+      <option value="0.9">90%</option>
+      <option value="1" selected>100%</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="loop"> Loop</label>
+  <label><input type="checkbox" id="metro"> Click</label>
+  <div id="tracks" aria-label="Mute tracks"></div>
+</div>
+<div id="status">Loading player…</div>
+<div id="wrap"><div id="alphaTab"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.3.1/dist/alphaTab.min.js"></script>
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  var playBtn = document.getElementById('play');
+
+  function say(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? 'err' : '';
+  }
+
+  // Which tab to load: player.html?file=example-1-2.gp
+  var file = new URLSearchParams(location.search).get('file');
+  if (!file) { say('No tab file given. Add ?file=your-file.gp to the page address.', true); return; }
+  if (typeof alphaTab === 'undefined') { say('The player library did not load. Check your internet connection.', true); return; }
+
+  var base = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.3.1/dist/';
+  var api = new alphaTab.AlphaTabApi(document.getElementById('alphaTab'), {
+    core: { file: file, fontDirectory: base + 'font/' },
+    player: {
+      enablePlayer: true,
+      enableCursor: true,
+      enableUserInteraction: true,
+      soundFont: base + 'soundfont/sonivox.sf2',
+      scrollElement: document.getElementById('wrap')
+    },
+    display: {
+      resources: {
+        mainGlyphColor: '#e8edf7',
+        secondaryGlyphColor: 'rgba(232,237,247,0.55)',
+        staffLineColor: '#6f7da3',
+        barSeparatorColor: '#6f7da3',
+        barNumberColor: '#00d8f8',
+        scoreInfoColor: '#e8edf7'
+      }
+    }
+  });
+
+  api.scoreLoaded.on(function (score) {
+    var box = document.getElementById('tracks');
+    box.innerHTML = '';
+    if (score.tracks.length < 2) return;
+    score.tracks.forEach(function (track) {
+      var l = document.createElement('label');
+      var c = document.createElement('input');
+      c.type = 'checkbox';
+      c.addEventListener('change', function () { api.changeTrackMute([track], c.checked); });
+      l.appendChild(c);
+      l.appendChild(document.createTextNode('Mute ' + track.name));
+      box.appendChild(l);
+    });
+  });
+
+  api.playerReady.on(function () { playBtn.disabled = false; say('Ready. Press Play, or click any bar to start from there.'); });
+  api.error.on(function (e) { say('Could not load the tab. Check the file name and that the file is in the same folder as this page.', true); console.error(e); });
+  api.playerStateChanged.on(function (e) { playBtn.textContent = e.state === 1 ? 'Pause' : 'Play'; });
+
+  playBtn.addEventListener('click', function () { api.playPause(); });
+  document.getElementById('speed').addEventListener('change', function (e) { api.playbackSpeed = parseFloat(e.target.value); });
+  document.getElementById('loop').addEventListener('change', function (e) { api.isLooping = e.target.checked; });
+  document.getElementById('metro').addEventListener('change', function (e) { api.metronomeVolume = e.target.checked ? 1 : 0; });
+  say('Loading tab and sounds… (the first load can take a few seconds)');
+})();
+</script>
+</body>
+</html>
